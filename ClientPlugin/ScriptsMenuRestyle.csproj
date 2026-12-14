@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Only needed to build locally. Pulsar compiles the .cs files in this folder by itself. -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>Library</OutputType>
+    <AssemblyName>ScriptsMenuRestyle</AssemblyName>
+    <RootNamespace>ScriptsMenuRestyle</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <!-- Folder that contains SpaceEngineers.exe. Override with: dotnet build -p:Bin64=... -->
+    <Bin64 Condition="'$(Bin64)' == ''">C:\Program Files (x86)\Steam\steamapps\common\SpaceEngineers\Bin64</Bin64>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(Bin64)\Sandbox.Common.dll" Private="false" />
+    <Reference Include="$(Bin64)\Sandbox.Game.dll" Private="false" />
+    <Reference Include="$(Bin64)\Sandbox.Graphics.dll" Private="false" />
+    <Reference Include="$(Bin64)\SpaceEngineers.Game.dll" Private="false" />
+    <Reference Include="$(Bin64)\VRage.dll" Private="false" />
+    <Reference Include="$(Bin64)\VRage.Game.dll" Private="false" />
+    <Reference Include="$(Bin64)\VRage.Input.dll" Private="false" />
+    <Reference Include="$(Bin64)\VRage.Library.dll" Private="false" />
+    <Reference Include="$(Bin64)\VRage.Math.dll" Private="false" />
+    <Reference Include="$(Bin64)\VRage.Render.dll" Private="false" />
+    <Reference Include="$(Bin64)\netstandard.dll" Private="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Lib.Harmony" Version="2.3.3" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+</Project>
