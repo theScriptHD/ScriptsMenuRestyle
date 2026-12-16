@@ -34,7 +34,7 @@ namespace ScriptsMenuRestyle
         static readonly Dictionary<MyGuiCompositeTexture, int> CompKind = new Dictionary<MyGuiCompositeTexture, int>();
         const string NoHit = "\0";
         static string ovSlot, ovLine, ovBand, ovTL, ovBR, ovDots, ovSweep, ovChat;
-        static string ovPx, ovShT, ovShB, ovShL, ovShR, ovPlate, ovRail, ovTab, ovHolo, ovStatus;
+        static string ovPx, ovShT, ovShB, ovShL, ovShR, ovPlate, ovTab, ovHolo, ovStatus;
         static string ovVGlow, ovDiamond, ovRing, ovScan, glassTex;
         static string fontWhite, fontShadow;
         static bool animOn = true;
@@ -154,13 +154,9 @@ namespace ScriptsMenuRestyle
                         harmony.Patch(AccessTools.Method(typeof(MyRenderProxy), "CreateFont"), M(nameof(CreateFontPrefix)));
                         harmony.Patch(AccessTools.Constructor(typeof(MyFont), new[] { typeof(string), typeof(int), typeof(bool) }), M(nameof(FontCtorPrefix)));
                     });
-                try
-                {
-                    MyGuiControlBlockInfo.CriticalIntegrityColor = new Vector4(1f, 0.43f, 0.37f, 1f);
-                    MyGuiControlBlockInfo.CriticalComponentColor = MyGuiControlBlockInfo.CriticalIntegrityColor * new Vector4(1f, 1f, 1f, 0.7f);
-                    MyGuiControlBlockInfo.OwnershipIntegrityColor = new Vector4(0.65f, 0.9f, 0.98f, 1f);
-                }
-                catch { }
+                ApplyBlockInfoColors();
+                // vanilla sets the integrity colours again every time the HUD is created
+                Try("hud colors", () => harmony.Patch(AccessTools.Method(typeof(MyGuiScreenHudSpace), "RecreateControls"), null, M(nameof(HudRecreatePostfix))));
 
                 MyLog.Default.WriteLine(Tag + "v6 loaded " + Map.Count + " textures from " + root + ", extras " + extras + "/14"
                     + (fontOn ? "" : " (font off)") + (animOn ? "" : " (animations off)") + (m1 == null ? " (DrawSprite NOT found)" : "") + (m2 == null ? " (DrawSpriteExt NOT found)" : ""));
@@ -173,28 +169,25 @@ namespace ScriptsMenuRestyle
             try { a(); return 1; }
             catch (Exception e) { MyLog.Default.WriteLine(Tag + what + " off: " + e.Message); return 0; }
         }
+        static void ApplyBlockInfoColors()
+        {
+            try
+            {
+                MyGuiControlBlockInfo.CriticalIntegrityColor = new Vector4(1f, 0.43f, 0.37f, 1f);
+                MyGuiControlBlockInfo.CriticalComponentColor = MyGuiControlBlockInfo.CriticalIntegrityColor * new Vector4(1f, 1f, 1f, 0.7f);
+                MyGuiControlBlockInfo.OwnershipIntegrityColor = new Vector4(0.65f, 0.9f, 0.98f, 1f);
+            }
+            catch { }
+        }
+        static void HudRecreatePostfix() { ApplyBlockInfoColors(); }
         static HarmonyMethod M(string name) => new HarmonyMethod(typeof(Plugin).GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic));
         static string Ex(string dir, string f) { string p = Path.Combine(dir, f); return File.Exists(p) ? p : null; }
 
+        // Textures and fonts come only from the asset folder Pulsar passes to LoadAssets
         static string FindRoot()
         {
-            var cands = new List<string>();
-            try
-            {
-                string cfg = Path.Combine(MyFileSystem.UserDataPath ?? "", "Storage", "ScriptsMenuRestyle.txt");
-                if (File.Exists(cfg)) cands.Add(File.ReadAllText(cfg).Trim());
-            }
-            catch { }
-            if (!string.IsNullOrEmpty(assetFolder)) cands.Add(assetFolder);
-            try
-            {
-                string dir = Path.GetDirectoryName(typeof(Plugin).Assembly.Location);
-                if (!string.IsNullOrEmpty(dir)) { cands.Add(dir); cands.Add(Path.Combine(dir, "..")); }
-            }
-            catch { }
-            foreach (string c in cands)
-                if (!string.IsNullOrEmpty(c) && Directory.Exists(Path.Combine(c, "Textures", "GUI")))
-                    return Path.GetFullPath(c);
+            if (!string.IsNullOrEmpty(assetFolder) && Directory.Exists(Path.Combine(assetFolder, "Textures", "GUI")))
+                return Path.GetFullPath(assetFolder);
             return null;
         }
 
@@ -286,6 +279,29 @@ namespace ScriptsMenuRestyle
             if (!RState.TryGetValue(key, out st)) { st = new float[10]; st[0] = -100f; st[3] = -100f; RState[key] = st; }
             return st;
         }
+        // GPS / entity marker animation state. Markers are drawn from the HUD worker thread (async HUD draw),
+        // so they use their own dictionary guarded by a lock and never touch State / RState.
+        static readonly Dictionary<long, float[]> MState = new Dictionary<long, float[]>();
+        static readonly List<long> pruneM = new List<long>();
+        static readonly object MLock = new object();
+        static float lastMPrune;
+        static float[] StM(long key)
+        {
+            float[] st;
+            lock (MLock)
+            {
+                float t = Seconds;
+                if (t - lastMPrune >= 5f || t < lastMPrune)
+                {
+                    lastMPrune = t;
+                    pruneM.Clear();
+                    foreach (var kv in MState) if (t - kv.Value[0] > 5f || t < kv.Value[0]) pruneM.Add(kv.Key);
+                    foreach (var k in pruneM) MState.Remove(k);
+                }
+                if (!MState.TryGetValue(key, out st)) { st = new float[10]; st[0] = -100f; st[3] = -100f; MState[key] = st; }
+            }
+            return st;
+        }
         static void Prune()
         {
             float t = Seconds;
@@ -311,6 +327,12 @@ namespace ScriptsMenuRestyle
 
         static void SpritePrefix(ref string texture, ref RectangleF destination, ref Color color, ref float rotation, string targetTexture)
         {
+            try { SpritePrefixImpl(ref texture, ref destination, ref color, ref rotation, targetTexture); }
+            catch { }
+        }
+
+        static void SpritePrefixImpl(ref string texture, ref RectangleF destination, ref Color color, ref float rotation, string targetTexture)
+        {
             if (texture == null || targetTexture != null) return;
             string hit = Lookup(texture);
             if (hit == null) return;
@@ -318,10 +340,9 @@ namespace ScriptsMenuRestyle
             if (Markers.Contains(hit))
             {
                 if (!animOn) return;
-                Prune();
                 // GPS / entity markers: rotate + scale in when they appear, GPS pulses softly
                 long key = ((long)hit.GetHashCode() << 32) ^ (uint)color.PackedValue;
-                var st = StL(key); Touch(st, 1.0f);
+                var st = StM(key); Touch(st, 1.0f);
                 float p = (Seconds - st[3]) / 0.4f;
                 if (p < 1f)
                 {

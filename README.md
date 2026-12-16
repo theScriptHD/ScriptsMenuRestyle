@@ -31,7 +31,7 @@ Enable **Script's Menu Restyle** in the Pulsar plugin list and restart the game.
 - `Assets/Textures/` restyled GUI textures, overlays and HUD markers
 - `Assets/Fonts/` Oxanium font atlas in the vanilla font format
 
-Pulsar copies `Assets` onto disk and passes the folder to `Plugin.LoadAssets`.
+Pulsar copies `Assets` onto disk and passes the folder to `Plugin.LoadAssets`. Textures and fonts are only loaded from that folder.
 
 ## Building
 
